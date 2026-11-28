@@ -7,6 +7,7 @@ import io.legado.app.ai.model.ToolDefinitionInfo
 import io.legado.app.ai.model.ToolParam
 import io.legado.app.ai.model.ToolResult
 import io.legado.app.ai.tool.ToolContext
+import io.legado.app.ai.util.runCatchingCancellable
 
 /** 选书：跨书源搜索 */
 class SearchBooksTool(private val fetcher: BookFetcher) : ToolDefinition {
@@ -29,7 +30,7 @@ class SearchBooksTool(private val fetcher: BookFetcher) : ToolDefinition {
         val limit = (args["limit"] as? Double)?.toInt()
             ?: args["limit"]?.toString()?.trim()?.toDoubleOrNull()?.toInt()
             ?: 5
-        return runCatching {
+        return runCatchingCancellable {
             val books = fetcher.search(kw, limit.coerceIn(1, 20))
             if (books.isEmpty()) {
                 ToolResult(text = """{"message":"未找到相关书籍"}""")
@@ -56,7 +57,7 @@ class RecommendBooksTool(private val fetcher: BookFetcher) : ToolDefinition {
 
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult {
         val name = args["name"]?.toString() ?: return ToolResult(text = """{"error":"缺少书名"}""")
-        return runCatching {
+        return runCatchingCancellable {
             val books = fetcher.recommendByName(name)
             ToolResult(text = Gson().toJson(mapOf("books" to books)))
         }.getOrElse { ToolResult(text = """{"error":${Gson().toJson(it.localizedMessage)}}""") }

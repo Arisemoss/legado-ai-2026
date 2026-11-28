@@ -13,6 +13,7 @@ import io.legado.app.ai.model.ToolParam
 import io.legado.app.ai.model.ToolResult
 import io.legado.app.ai.model.ToolResultState
 import io.legado.app.ai.tool.ToolContext
+import io.legado.app.ai.util.runCatchingCancellable
 
 /**
  * 书源修复提案（**写操作**）。
@@ -49,7 +50,7 @@ class SuggestSourceFixTool(
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult {
         val url = args["sourceUrl"]?.toString()
             ?: return ToolResult(text = """{"error":"缺少书源URL"}""")
-        return runCatching {
+        return runCatchingCancellable {
             val rules = analyzer.rules(url)
             val proposal = linkedMapOf<String, Any?>("url" to url, "analysis" to rules)
             parseChanges(args["changes"])?.let { proposal["changes"] = it }

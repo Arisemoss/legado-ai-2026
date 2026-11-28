@@ -24,6 +24,7 @@ import io.legado.app.ai.model.SuggestedAction
 import io.legado.app.ai.model.ToolEvent
 import io.legado.app.ai.source.SourceHealthActivity
 import io.legado.app.ai.tool.AiPreset
+import io.legado.app.ai.util.runCatchingCancellable
 import io.legado.app.base.BaseActivity
 import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ActivityAgentHubBinding
@@ -172,7 +173,7 @@ class AgentHubActivity : BaseActivity<ActivityAgentHubBinding>() {
         binding.topBar.setTitle("AI 智能助手")
         binding.topBar.addAction(R.drawable.ic_ai_sessions, "会话记录") { showSessionDialog() }
         binding.topBar.addAction(R.drawable.ic_ai_new_chat, "新建会话") {
-            uiJobs += lifecycleScope.launch { runCatching { vm.newSession() } }
+            uiJobs += lifecycleScope.launch { runCatchingCancellable { vm.newSession() } }
             toast("已新建会话")
         }
         binding.topBar.addAction(R.drawable.ic_bug_report, "运行日志") {
@@ -402,7 +403,7 @@ class AgentHubActivity : BaseActivity<ActivityAgentHubBinding>() {
                         .setMessage("确定删除会话「${s.title}」吗？")
                         .setPositiveButton("删除") { _, _ ->
                             uiJobs += lifecycleScope.launch {
-                                runCatching { vm.deleteSession(s.id) }
+                                runCatchingCancellable { vm.deleteSession(s.id) }
                                 // 列表已变化，必须重绑：否则行文案与点击下标错位（点 A 会切到 B）
                                 (listView.adapter as? BaseAdapter)?.notifyDataSetChanged()
                             }
@@ -420,7 +421,7 @@ class AgentHubActivity : BaseActivity<ActivityAgentHubBinding>() {
             .setView(dialogView)
             .setPositiveButton("＋ 新建") { _, _ ->
                 uiJobs += lifecycleScope.launch {
-                    runCatching { vm.newSession() }
+                    runCatchingCancellable { vm.newSession() }
                     (listView.adapter as? BaseAdapter)?.notifyDataSetChanged()
                 }
             }
@@ -428,7 +429,7 @@ class AgentHubActivity : BaseActivity<ActivityAgentHubBinding>() {
                 AlertDialog.Builder(this)
                     .setMessage("确定清空当前会话的全部消息吗？")
                     .setPositiveButton("清空") { _, _ ->
-                        uiJobs += lifecycleScope.launch { runCatching { vm.clearCurrentMessages() } }
+                        uiJobs += lifecycleScope.launch { runCatchingCancellable { vm.clearCurrentMessages() } }
                     }
                     .setNegativeButton("取消", null)
                     .show()
@@ -438,7 +439,7 @@ class AgentHubActivity : BaseActivity<ActivityAgentHubBinding>() {
         listView.setOnItemClickListener { _, _, position, _ ->
             val target = vm.sessions.value.getOrNull(position) ?: return@setOnItemClickListener
             dialog.dismiss()
-            uiJobs += lifecycleScope.launch { runCatching { vm.switchTo(target.id) } }
+            uiJobs += lifecycleScope.launch { runCatchingCancellable { vm.switchTo(target.id) } }
         }
     }
 

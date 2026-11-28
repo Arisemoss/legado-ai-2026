@@ -7,6 +7,7 @@ import io.legado.app.ai.model.ToolDefinitionInfo
 import io.legado.app.ai.model.ToolParam
 import io.legado.app.ai.model.ToolResult
 import io.legado.app.ai.tool.ToolContext
+import io.legado.app.ai.util.runCatchingCancellable
 
 /** 书源：分析 */
 class AnalyzeBookSourceTool(private val analyzer: BookSourceAnalyzer) : ToolDefinition {
@@ -25,7 +26,7 @@ class AnalyzeBookSourceTool(private val analyzer: BookSourceAnalyzer) : ToolDefi
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult {
         val url = args["sourceUrl"]?.toString()
             ?: return ToolResult(text = """{"error":"缺少书源URL"}""")
-        return runCatching {
+        return runCatchingCancellable {
             ToolResult(text = Gson().toJson(analyzer.rules(url)))
         }.getOrElse { ToolResult(text = """{"error":${Gson().toJson(it.localizedMessage)}}""") }
     }
@@ -48,7 +49,7 @@ class GetSourceRulesTool(private val analyzer: BookSourceAnalyzer) : ToolDefinit
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult {
         val url = args["sourceUrl"]?.toString()
             ?: return ToolResult(text = """{"error":"缺少书源URL"}""")
-        return runCatching {
+        return runCatchingCancellable {
             ToolResult(text = Gson().toJson(analyzer.rules(url)))
         }.getOrElse { ToolResult(text = """{"error":${Gson().toJson(it.localizedMessage)}}""") }
     }
@@ -67,7 +68,7 @@ class ListBookSourcesTool(private val analyzer: BookSourceAnalyzer) : ToolDefini
     override val manualConfirm = false
 
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult =
-        runCatching {
+        runCatchingCancellable {
             val all = analyzer.list()
             // 书源可能数百个：截断返回，避免工具结果撑爆模型上下文
             val shown = all.take(50)
@@ -97,7 +98,7 @@ class GetSourceStatsTool(private val analyzer: BookSourceAnalyzer) : ToolDefinit
     override val manualConfirm = false
 
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult =
-        runCatching {
+        runCatchingCancellable {
             val list = analyzer.list()
             ToolResult(
                 text = Gson().toJson(
@@ -124,7 +125,7 @@ class TestBookSourceTool(private val analyzer: BookSourceAnalyzer) : ToolDefinit
     override suspend fun execute(ctx: ToolContext, args: Map<String, Any?>): ToolResult {
         val url = args["sourceUrl"]?.toString()
             ?: return ToolResult(text = """{"error":"缺少书源URL"}""")
-        return runCatching {
+        return runCatchingCancellable {
             ToolResult(text = Gson().toJson(analyzer.test(url)))
         }.getOrElse { ToolResult(text = """{"error":${Gson().toJson(it.localizedMessage)}}""") }
     }
