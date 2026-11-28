@@ -242,7 +242,9 @@ class AgentHubViewModel(
     private suspend fun loadInto(sid: Long) {
         sessionId.value = sid
         ctx.sessionId = sid
-        ctx.stopRequested.value = false
+        // 此处不得复位 stopRequested：标记由下一次 start() 清零（AgentTaskCenter.kt:92）。
+        // 原来在这里清零，与 ensureIdle() 的停止请求发生在同一协程内，运行中的任务还没
+        // 读到标记就被抹掉，导致「切换/删除会话前先停止」失效、任务继续写回旧会话。
         ctx.onPartialText.value = null
         pendingConfirms.clear()
         ctx.pendingConfirm = null

@@ -4,6 +4,7 @@ import io.legado.app.data.appDb
 import androidx.room.withTransaction
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import io.legado.app.ai.log.AiLog
 import io.legado.app.ai.model.ChatMessage
 import io.legado.app.ai.model.ToolCall
 import io.legado.app.data.entities.AiMessage
@@ -43,6 +44,13 @@ class ConversationService(
     suspend fun loadAll(sid: Long): List<AiMessage> = messageDao.all(sid)
 
     suspend fun append(sid: Long, m: ChatMessage) {
+        // 会话可能已被删除（任务停止是协作式的，删除与在途写入必然存在竞态）。
+        // 此时必须拒绝写入：否则消息行落库后既无任何查询能读到，也不会被 delete(id) 清掉，
+        // 成为永久残留的孤儿数据（内容含书名与对话正文）。
+        if (sessionDao.get(sid) == null) {
+            AiLog.w("Conv", "会话 $sid 不存在，丢弃 ${m.role} 写入")
+            return
+        }
         val kind = inferKind(m)
         // 审计 B-4：maxSeq 读 + insert 必须在同一事务内，否则并发追加会产生重复 seq
         appDb.withTransaction {

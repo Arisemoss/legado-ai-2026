@@ -1,6 +1,7 @@
 package io.legado.app.ai.bridge
 
 import io.legado.app.data.appDb
+import io.legado.app.ai.tool.impl.boolArg
 import io.legado.app.constant.PreferKey
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
@@ -143,14 +144,24 @@ class DefaultAppController : AppController {
 
     override suspend fun setSetting(key: String, value: String): Map<String, Any> =
         withContext(Dispatchers.IO) {
-            // 布尔值兜底解析：接受 "true"/"True"/"1"
-            fun parseBool(): Boolean =
-                value.trim().equals("true", ignoreCase = true) || value.trim() == "1"
+            /**
+             * 布尔项统一走工具层的 boolArg 语义，并以「当前值」兜底。
+             * 修复前只认 true/1：模型按 boolArg 的习惯传来 "yes"/"on" 时会被静默写成 false
+             * （关掉用户正要打开的东西），却把原始字符串回显成 value，模型以为已生效。
+             * 现在无法识别的输入不改配置，且回显解析后的真实值 + 是否发生变化。
+             */
+            fun setBool(current: Boolean, apply: (Boolean) -> Unit): Map<String, Any> {
+                val next = boolArg(value, current)
+                apply(next)
+                return mapOf(
+                    "ok" to true,
+                    "key" to key,
+                    "value" to next,
+                    "changed" to (next != current)
+                )
+            }
             when (key) {
-                "nightTheme" -> {
-                    AppConfig.isNightTheme = parseBool()
-                    mapOf("ok" to true, "key" to key, "value" to value)
-                }
+                "nightTheme" -> setBool(AppConfig.isNightTheme) { AppConfig.isNightTheme = it }
                 "threadCount" -> {
                     val int = value.toIntOrNull()
                     if (int == null || int !in 1..32) {
@@ -160,10 +171,8 @@ class DefaultAppController : AppController {
                         mapOf("ok" to true, "key" to key, "value" to value)
                     }
                 }
-                "$PreferKey.showRss" -> {
-                    appCtx.putPrefBoolean(PreferKey.showRss, parseBool())
-                    mapOf("ok" to true, "key" to key, "value" to value)
-                }
+                "$PreferKey.showRss" ->
+                    setBool(AppConfig.showRSS) { appCtx.putPrefBoolean(PreferKey.showRss, it) }
                 "themeMode" -> {
                     val v = value.trim()
                     if (v !in listOf("0", "1", "2", "3")) {
@@ -173,10 +182,7 @@ class DefaultAppController : AppController {
                         mapOf("ok" to true, "key" to key, "value" to v)
                     }
                 }
-                "eInk" -> {
-                    AppConfig.isEInkMode = parseBool()
-                    mapOf("ok" to true, "key" to key, "value" to value)
-                }
+                "eInk" -> setBool(AppConfig.isEInkMode) { AppConfig.isEInkMode = it }
                 "chineseConverterType" -> {
                     val int = value.toIntOrNull()
                     if (int == null || int !in 0..2) {
@@ -195,10 +201,7 @@ class DefaultAppController : AppController {
                         mapOf("ok" to true, "key" to key, "value" to value)
                     }
                 }
-                "showUnread" -> {
-                    AppConfig.showUnread = parseBool()
-                    mapOf("ok" to true, "key" to key, "value" to value)
-                }
+                "showUnread" -> setBool(AppConfig.showUnread) { AppConfig.showUnread = it }
                 "bookshelfLayout" -> {
                     val int = value.toIntOrNull()
                     if (int == null || int !in 0..3) {
@@ -217,14 +220,9 @@ class DefaultAppController : AppController {
                         mapOf("ok" to true, "key" to key, "value" to value)
                     }
                 }
-                "recordLog" -> {
-                    AppConfig.recordLog = parseBool()
-                    mapOf("ok" to true, "key" to key, "value" to value)
-                }
-                "readUrlInBrowser" -> {
-                    AppConfig.readUrlInBrowser = parseBool()
-                    mapOf("ok" to true, "key" to key, "value" to value)
-                }
+                "recordLog" -> setBool(AppConfig.recordLog) { AppConfig.recordLog = it }
+                "readUrlInBrowser" ->
+                    setBool(AppConfig.readUrlInBrowser) { AppConfig.readUrlInBrowser = it }
                 else -> mapOf("ok" to false, "message" to "不支持的设置项: $key")
             }
         }

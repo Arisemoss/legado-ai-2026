@@ -42,6 +42,7 @@ class ImportBookSourcesTool : ToolDefinition {
                     "proposal" to mapOf(
                         "pageUrl" to pageUrl,
                         "count" to entries.size,
+                        "overwriteExisting" to false,
                         "samples" to entries.take(5).map { it.title }
                     )
                 )
@@ -55,14 +56,22 @@ class ImportBookSourcesTool : ToolDefinition {
             ?: BookSourceHub.DEFAULT_PAGE
         val entries = BookSourceHub.fetchEntries(pageUrl)
             .getOrElse { return ToolResult(text = Gson().toJson(mapOf("status" to "error", "message" to (it.localizedMessage ?: "fetch failed")))) }
-        val r = BookSourceHub.importAll(entries)
+        // 非覆盖导入：已存在的书源保持原样（REPLACE 会抹掉用户的分组/请求头/启用状态）；
+        // 并把 stopRequested 传下去，用户点停止后不再继续写库
+        val r = BookSourceHub.importAll(
+            entries,
+            overwrite = false,
+            shouldStop = { ctx.stopRequested.value }
+        )
         return ToolResult(
             text = Gson().toJson(
                 mapOf(
                     "status" to "ok",
                     "total" to r.total,
                     "inserted" to r.inserted,
-                    "failed" to r.failed
+                    "failed" to r.failed,
+                    "stopped" to ctx.stopRequested.value,
+                    "note" to "本地已存在的书源未覆盖（覆盖导入请在书源导入页操作）"
                 )
             )
         )

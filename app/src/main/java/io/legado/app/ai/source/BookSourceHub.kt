@@ -50,27 +50,50 @@ object BookSourceHub {
             }
         }
 
-    /** 下载单个书源地址（JSON 数组 / 每行一个 JSON 的 TXT）并入库（IO 线程） */
-    suspend fun importUrl(src: String): Result<Int> = withContext(Dispatchers.IO) {
-        runCatchingCancellable {
-        val text = downloadTextBlocking(src)
-        val sources = parseSources(text)
-        if (sources.isEmpty()) throw RuntimeException("未解析到书源")
-        SourceHelp.insertBookSource(*sources.toTypedArray())
-        AiLog.i("SourceHub", "导入 ${sources.size} 条 ← ${titleOf(src)}")
-        sources.size
+    /**
+     * 下载单个书源地址（JSON 数组 / 每行一个 JSON 的 TXT）并入库（IO 线程）。
+     *
+     * @param overwrite true=沿用 REPLACE 覆盖同 URL 书源（导入页的「更新」语义）；
+     * false=本地已存在的 URL 直接跳过。SourceHelp.insertBookSource 走
+     * `@Insert(onConflict = REPLACE)`，整行替换会把用户自己改过的分组、请求头、
+     * 启用状态、书源名抹掉，因此 AI 侧批量导入必须显式选非覆盖。
+     * @return 实际写入的条数
+     */
+    suspend fun importUrl(src: String, overwrite: Boolean = true): Result<Int> =
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                val text = downloadTextBlocking(src)
+                val sources = parseSources(text)
+                if (sources.isEmpty()) throw RuntimeException("未解析到书源")
+                val dao = appDb.bookSourceDao
+                val targets =
+                    if (overwrite) sources else sources.filter { !dao.has(it.bookSourceUrl) }
+                if (targets.isNotEmpty()) SourceHelp.insertBookSource(*targets.toTypedArray())
+                AiLog.i(
+                    "SourceHub",
+                    "导入 ${targets.size}/${sources.size} 条（跳过已存在 ${sources.size - targets.size}）← ${titleOf(src)}"
+                )
+                targets.size
+            }
         }
-    }
 
     /** 批量导入全部条目 */
     suspend fun importAll(
         entries: List<Entry>,
+        overwrite: Boolean = true,
+        shouldStop: () -> Boolean = { false },
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
     ): ImportResult {
         var ok = 0
         var failed = 0
         entries.forEachIndexed { index, entry ->
-            val r = importUrl(entry.src)
+            // 用户点「停止」后不再继续写库（此前 importAll 完全不检查停止标记，
+            // 批准后的批量导入无法中途终止）；未处理的条目不计入 total
+            if (shouldStop()) {
+                onProgress(entries.size, entries.size)
+                return ImportResult(index, ok, failed)
+            }
+            val r = importUrl(entry.src, overwrite)
             if (r.isSuccess) ok++ else failed++
             onProgress(index + 1, entries.size)
         }
